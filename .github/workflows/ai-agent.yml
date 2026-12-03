@@ -1,0 +1,52 @@
+name: AI 3D Scene Generator
+
+on:
+  issues:
+    types: [opened] # Triggers whenever you create a new GitHub Issue
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  generate-scene:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Gemini CLI
+        run: npm install -g @google/gemini-cli
+
+      - name: Generate Blender Script with Gemini
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: |
+          gemini -p "You are a Blender Python expert. Overwrite the file scripts/scene.py with a complete, standalone headless Blender Python script based on this request: '$ISSUE_TITLE - $ISSUE_BODY'.
+          Strict Rules:
+          1. Clear the scene first using bpy.ops.wm.read_factory_settings(use_empty=True).
+          2. Set up objects, materials, lighting, and a camera aimed at the subject.
+          3. Use CYCLES with CPU device and 16 samples, 720x720 resolution.
+          4. Render an MP4 video (FFMPEG, MPEG4, H264) saved to output/render.mp4 (or export output/model.glb if asked for a 3D model).
+          5. Output ONLY valid Python code to scripts/scene.py."
+
+      - name: Commit and Push Updated Script
+        run: |
+          git config user.name "Gemini 3D Agent"
+          git config user.email "agent@://github.com"
+          git add scripts/scene.py
+          git commit -m "AI update: ${{ github.event.issue.title }}" || exit 0
+          git push
+
+      - name: Comment on Issue
+        uses: actions/github-script@v7
+        with:
+          script: |
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: "Script generated and pushed to `scripts/scene.py`! Check the **Actions** tab for your rendered video."
+            })
